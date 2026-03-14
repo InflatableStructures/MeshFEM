@@ -198,6 +198,7 @@ struct TripletMatrix {
     enum class SymmetryMode { NONE, UPPER_TRIANGLE };
     SymmetryMode symmetry_mode = SymmetryMode::NONE;
 
+    static constexpr size_t INDEX_NONE = std::numeric_limits<size_t>::max();
 
     TripletMatrix(size_t mm = 0, size_t nn = 0) : m(mm), n(nn) { }
 
@@ -279,7 +280,6 @@ struct TripletMatrix {
     bool needsSumRepated() const { return needs_sum_repeated && (nz.size() > 1); }
     void sumRepeated() {
         if (!needsSumRepated()) { return; }
-
         BENCHMARK_SCOPED_TIMER_SECTION timer("Compress Matrix");
         if (tripletsSortedAndUnique(*this)) return;
 
@@ -361,14 +361,14 @@ struct TripletMatrix {
             }
             // Mark the unused entries for deletion
             for (size_t k = backIndex + 1; k < ei; ++k)
-                spmat_helper::setZero(nz[k].v);
+                nz[k].i = INDEX_NONE;
         };
 
         parallel_for_range(n, [&](size_t j) { sortAndSumBucket(j); });
 
         // remove identically zero entries (numerical tolerance)
         auto back = std::remove_if(nz.begin(), nz.end(),
-                [this](const Triplet &t) -> bool { return (spmat_helper::valueMagnitudeSq(t.v) <= this->pruneTol); });
+                [this](const Triplet &t) -> bool { return (spmat_helper::valueMagnitudeSq(t.v) <= this->pruneTol) || t.i == INDEX_NONE; });
         // std::cout << "removed " << std::distance(back, nz.end()) << " small entries" << std::endl;
         nz.erase(back, nz.end());
     }
@@ -420,8 +420,7 @@ struct TripletMatrix {
 
     // WARNING: Assumes sumRepeated() has already been called.
     template<typename _Index, typename _Real>
-    void getCompressedColumn(_Index *Ap, _Index *Ai,
-                             _Real *Ax) const {
+    void getCompressedColumn(_Index *Ap, _Index *Ai, _Real *Ax) const {
         const size_t num_nz = nnz();
         for (size_t i = 0; i < num_nz; ++i) {
             Ai[i] = nz[i].row();
@@ -438,6 +437,7 @@ struct TripletMatrix {
             while ((i < num_nz) && (nz[i].col() == j)) {
                 ++i;
             }
+
             assert((i == num_nz) || (j < nz[i].col()));
             // Write column end index (next column's begin index)
             Ap[j + 1] = i;
@@ -516,7 +516,7 @@ struct TripletMatrix {
 
         m = n = newNumVars;
     }
-
+    
     ////////////////////////////////////////////////////////////////////////////
     /*! Append another matrix above, below, to the left, or to the right of this
     //  one.
@@ -1784,6 +1784,70 @@ struct CSCMatrix {
         return result;
     }
 };
+
+
+// Efficient conversion of a triplet-style sparsity pattern into a CSC format
+// (arrays Ap and Ai). Note that only the sparsity pattern is
+// referenced/converted, and no values are accessed.
+template<class TripletList, class IndexVec>
+void sparsityPatternToCSC(size_t n, const TripletList &nz, IndexVec &Ap, IndexVec &Ai) {
+    static constexpr size_t INDEX_NONE = std::numeric_limits<size_t>::max();
+
+    std::vector<size_t> bucketStart(n + 1);
+    {
+        // Compute bucket offsets in bucketStart[1:]: first calculate size
+        for (const auto &t : nz) ++bucketStart[t.j + 1];
+        // Next, compute bucketStart[2:] = cumsum(bucketStart[1:])
+        size_t cumsum = 0;
+        for (size_t j = 1; j <= n; ++j) {
+            size_t colsize_j = bucketStart[j];
+            bucketStart[j] = cumsum;
+            cumsum += colsize_j;
+        }
+        assert(cumsum == nz.size());
+    }
+
+    Eigen::Matrix<size_t, Eigen::Dynamic, 1> columnBuckets(nz.size());
+    {
+        // Fill the index buckets; note incrementing the offsets in
+        // bucketStart[1:] by the size of each bucket converts these into the
+        // end offsets.
+        size_t *bucketBack = bucketStart.data() + 1;
+        for (const auto &t : nz) {
+            size_t newEntry = bucketBack[t.j]++;
+            columnBuckets[newEntry] = t.i;
+        }
+    }
+
+    Ap.resize(n + 1);
+
+    // Sort each bucket in parallel and deduplicate.
+    parallel_for_range(n, [&](size_t j) {
+        auto start = columnBuckets.data() + bucketStart[j];
+        auto end   = columnBuckets.data() + bucketStart[j + 1];
+        std::sort(start, end);
+        end = std::unique(start, end);
+        Ap[j] = std::distance(start, end); // Write deduplicated bucket size
+    });
+
+    // Calculate column pointer array using cumulative sum.
+    size_t newNNZ = 0;
+    for (size_t j = 0; j < n; ++j) {
+        size_t colsize_j = Ap[j];
+        Ap[j] = newNNZ;
+        newNNZ += colsize_j;
+    }
+    Ap[n] = newNNZ;
+
+    // Fill row index array `Ai`
+    Ai.resize(newNNZ);
+    // for (size_t j = 0; j < n; ++j) { // could be parallelized
+    parallel_for_range(n, [&](size_t j) {
+        size_t offset = bucketStart[j];
+        for (size_t ii = Ap[j]; ii < Ap[j + 1]; ++ii)
+            Ai[ii] = columnBuckets[offset++];
+    });
+}
 
 using SuiteSparseMatrix = CSCMatrix<SuiteSparse_long, double>;
 

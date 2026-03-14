@@ -129,8 +129,8 @@ add_library(MeshFEM SHARED
 # Include directories
 target_include_directories(${PROJECT_NAME} PUBLIC ..)
 
-# Use C++14
-target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_14)
+# Use C++17
+target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_17)
 
 target_link_libraries(${PROJECT_NAME}
     PUBLIC
@@ -153,6 +153,13 @@ if(MESHFEM_WITH_TBB)
     target_compile_definitions(${PROJECT_NAME} PUBLIC -DMESHFEM_WITH_TBB)
     target_link_libraries(${PROJECT_NAME}      PUBLIC tbb::tbb)
 endif()
+
+if (MESHFEM_WITH_UMFPACK)
+    target_link_libraries(${PROJECT_NAME} PUBLIC umfpack::umfpack)
+endif()
+
+target_compile_definitions(${PROJECT_NAME} PUBLIC -DMESHFEM_WITH_TBB -DNOMINMAX -D_ENABLE_EXTENDED_ALIGNED_STORAGE -D_USE_MATH_DEFINES)
+target_compile_options(${PROJECT_NAME} PUBLIC -fvisibility=hidden)
 if(MESHFEM_VECTORIZE)
     CHECK_CXX_COMPILER_FLAG(-march=native COMPILER_SUPPORTS_MARCH_NATIVE)
     if(COMPILER_SUPPORTS_MARCH_NATIVE)

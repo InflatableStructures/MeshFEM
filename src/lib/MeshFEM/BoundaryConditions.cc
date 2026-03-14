@@ -390,16 +390,39 @@ vector<CondPtr<_N> > readBoundaryConditions(istream &is,
 ////////////////////////////////////////////////////////////////////////////////
 // Instantiations
 ////////////////////////////////////////////////////////////////////////////////
-template MESHFEM_EXPORT void writeBoundaryConditions<3>(const string &cpath, const vector<ConstCondPtr<3> > &conds);
-template MESHFEM_EXPORT void writeBoundaryConditions<3>(ostream &os, const vector<ConstCondPtr<3> > &conds);
-template MESHFEM_EXPORT vector<CondPtr<3> > readBoundaryConditions<3>(const string &, const BBox<VectorND<3>> &, bool &, std::vector<PeriodicPairDirichletCondition<3>> &, ComponentMask &);
-template MESHFEM_EXPORT vector<CondPtr<3> > readBoundaryConditions<3>(istream &,      const BBox<VectorND<3>> &, bool &, std::vector<PeriodicPairDirichletCondition<3>> &, ComponentMask &);
-template MESHFEM_EXPORT vector<CondPtr<3> > readBoundaryConditions<3>(const string &, const BBox<VectorND<3>> &, bool &);
-template MESHFEM_EXPORT vector<CondPtr<3> > readBoundaryConditions<3>(istream &,      const BBox<VectorND<3>> &, bool &);
+template void writeBoundaryConditions<3>(const string &cpath,
+                           const vector<ConstCondPtr<3> > &conds);
+template void writeBoundaryConditions<3>(ostream &os,
+                           const vector<ConstCondPtr<3> > &conds);
+template vector<CondPtr<3> > readBoundaryConditions<3>(const string &, const BBox<VectorND<3>> &, bool &, std::vector<PeriodicPairDirichletCondition<3>> &, ComponentMask &);
+template vector<CondPtr<3> > readBoundaryConditions<3>(istream &,      const BBox<VectorND<3>> &, bool &, std::vector<PeriodicPairDirichletCondition<3>> &, ComponentMask &);
+template vector<CondPtr<3> > readBoundaryConditions<3>(const string &, const BBox<VectorND<3>> &, bool &);
+template vector<CondPtr<3> > readBoundaryConditions<3>(istream &,      const BBox<VectorND<3>> &, bool &);
 
-template MESHFEM_EXPORT void writeBoundaryConditions<2>(const string &cpath, const vector<ConstCondPtr<2> > &conds);
-template MESHFEM_EXPORT void writeBoundaryConditions<2>(ostream &os, const vector<ConstCondPtr<2> > &conds);
-template MESHFEM_EXPORT vector<CondPtr<2> > readBoundaryConditions<2>(const std::string &, const BBox<VectorND<2> > &, bool &, std::vector<PeriodicPairDirichletCondition<2>> &, ComponentMask &);
-template MESHFEM_EXPORT vector<CondPtr<2> > readBoundaryConditions<2>(std::istream &,      const BBox<VectorND<2> > &, bool &, std::vector<PeriodicPairDirichletCondition<2>> &, ComponentMask &);
-template MESHFEM_EXPORT vector<CondPtr<2> > readBoundaryConditions<2>(const std::string &, const BBox<VectorND<2> > &, bool &);
-template MESHFEM_EXPORT vector<CondPtr<2> > readBoundaryConditions<2>(std::istream &,      const BBox<VectorND<2> > &, bool &);
+template void writeBoundaryConditions<2>(const string &cpath,
+                           const vector<ConstCondPtr<2> > &conds);
+template void writeBoundaryConditions<2>(ostream &os,
+                           const vector<ConstCondPtr<2> > &conds);
+template vector<CondPtr<2> > readBoundaryConditions<2>(const std::string &, const BBox<VectorND<2> > &, bool &, std::vector<PeriodicPairDirichletCondition<2>> &, ComponentMask &);
+template vector<CondPtr<2> > readBoundaryConditions<2>(std::istream &,      const BBox<VectorND<2> > &, bool &, std::vector<PeriodicPairDirichletCondition<2>> &, ComponentMask &);
+template vector<CondPtr<2> > readBoundaryConditions<2>(const std::string &, const BBox<VectorND<2> > &, bool &);
+template vector<CondPtr<2> > readBoundaryConditions<2>(std::istream &,      const BBox<VectorND<2> > &, bool &);
+
+// Note: the following out-of-line "key functions" are needed in some versions
+// of clang/llvm to enable RTTI/dynamic_cast across module boundaries
+// See:
+//      https://stackoverflow.com/questions/47322895/dynamic-cast-doesnt-work-across-module-boundaries-on-clang
+//      https://github.com/android/ndk/issues/533#issuecomment-335977747
+template<size_t N>          BoundaryCondition<N>::         ~BoundaryCondition() { }
+template<size_t N>         DirichletCondition<N>::        ~DirichletCondition() { }
+template<size_t N>           NeumannCondition<N>::          ~NeumannCondition() { }
+template<size_t N>            TargetCondition<N>::           ~TargetCondition() { }
+template<size_t N>   NeumannElementsCondition<N>::  ~NeumannElementsCondition() { }
+template<size_t N>    DirichletNodesCondition<N>::   ~DirichletNodesCondition() { }
+template<size_t N> DirichletElementsCondition<N>::~DirichletElementsCondition() { }
+template<size_t N>        DeltaForceCondition<N>::       ~DeltaForceCondition() { }
+template<size_t N>   DeltaForceNodesCondition<N>::  ~DeltaForceNodesCondition() { }
+template<size_t N>           ContactCondition<N>::          ~ContactCondition() { }
+template<size_t N>   ContactElementsCondition<N>::  ~ContactElementsCondition() { }
+template<size_t N>          FractureCondition<N>::         ~FractureCondition() { }
+template<size_t N>  FractureElementsCondition<N>:: ~FractureElementsCondition() { }

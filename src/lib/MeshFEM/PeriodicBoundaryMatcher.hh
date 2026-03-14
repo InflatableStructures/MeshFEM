@@ -14,6 +14,7 @@
 
 #include <vector>
 #include <bitset>
+#include <array>
 #include <limits>
 #include <stdexcept>
 #include <iostream>
@@ -49,11 +50,28 @@ struct FaceMembership {
         }
     }
 
+    template<class Point>
+    FaceMembership(const Point &p, const BBox<VectorND<N>> &cell, Real epsilon, const FaceMembership &mask) {
+        for (size_t d = 0; d < N; ++d) {
+            membership[d]     = std::abs(p[d] - cell.minCorner[d]) <= epsilon;
+            membership[N + d] = std::abs(p[d] - cell.maxCorner[d]) <= epsilon;
+        }
+        membership &= mask.membership;
+    }
+
+    FaceMembership(const std::array<bool, 2 * N> &onFace) {
+        for (size_t i = 0; i < 2 * N; ++i)
+            membership[i] = onFace[i];
+    }
+
     static FaceMembership AllFaces() {
         FaceMembership result;
         result.membership.set();
         return result;
     }
+
+    void setOnMinFace(size_t d, bool v = true) { assert(d < N); membership.set(    d, v); }
+    void setOnMaxFace(size_t d, bool v = true) { assert(d < N); membership.set(N + d, v); }
 
     bool      onMinFace(size_t d) const { assert(d < N); return membership[    d]; }
     bool      onMaxFace(size_t d) const { assert(d < N); return membership[N + d]; }
@@ -112,18 +130,18 @@ template<size_t N, class PointCollection>
 void determineCellBoundaryFaceMembership(const PointCollection &bdryPoints,
         const BBox<VectorND<int(N)>> &cell,
         std::vector<FaceMembership<N>> &faceMembership,
-        Real epsilon = 1e-5)
+        Real epsilon = 1e-5, const FaceMembership<N> &mask = FaceMembership<N>::AllFaces())
 {
     faceMembership.clear(), faceMembership.reserve(bdryPoints.size());
     for (const auto &p : bdryPoints) {
-        faceMembership.emplace_back(p, cell, epsilon);
-        assert(faceMembership.back().valid());
+        faceMembership.emplace_back(p, cell, epsilon, mask);
+        if (!faceMembership.back().valid()) throw std::runtime_error("Invalid face membership (node on max + min boundaries)");
     }
 }
 
-// Given the cell face membership of every node, determine which boundary
+// Given the cell face membership of every vertex, determine which boundary
 // elements of the mesh lie on the cell faces (which boundary elements have all
-// nodes with a single face in common).
+// vertices (and thus nodes) with a single face in common--assuming all elements are straight-edged!).
 template<size_t N, class _FEMMesh>
 std::vector<bool>
 determineCellFaceBoundaryElements(const _FEMMesh &mesh, const std::vector<FaceMembership<N>> &faceMemberships) {
@@ -131,8 +149,8 @@ determineCellFaceBoundaryElements(const _FEMMesh &mesh, const std::vector<FaceMe
     for (auto be : mesh.boundaryElements()) {
         // Determine what periodic boundary this element lies on.
         auto pboundaries = FaceMembership<N>::AllFaces();
-        for (auto bn : be.nodes())
-            pboundaries &= faceMemberships.at(bn.index());
+        for (auto bv : be.vertices())
+            pboundaries &= faceMemberships.at(bv.node().index());
         // An element can't be on more than one boundary...
         size_t numBoundaries = pboundaries.count();
         // assert(numBoundaries < 2);

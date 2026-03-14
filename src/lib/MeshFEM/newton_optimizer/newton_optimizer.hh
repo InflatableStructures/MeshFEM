@@ -225,6 +225,7 @@ struct MESHFEM_EXPORT NewtonProblem {
     virtual ~NewtonProblem() { }
 
     bool disableCaching = false; // To be used when, e.g., this problem is wrapped by another problem which does its own Hessian caching...
+    Real hessianShift = 0.0;
 
 protected:
     // Clear the cached per-iterate quantities
@@ -502,6 +503,11 @@ struct MESHFEM_EXPORT NewtonOptimizer {
     }
 
     void update_factorizations() { update_factorizations(WorkingSet(*prob)); }
+
+    void update_factorizations_shiftedHessian(Real hessianShift) {
+        prob->hessianShift = hessianShift;
+        update_factorizations();
+    }
 
     Real tauScale() const { return (options.hessianScaledBeta ? m_cachedHessianL2Norm.get(*prob) : 1.0) / prob->metricL2Norm(); }
 

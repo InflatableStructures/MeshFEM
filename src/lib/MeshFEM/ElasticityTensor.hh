@@ -77,19 +77,20 @@ public:
     // Construct the elasticity tensor with a Young's modulus and Poisson ratio
     ElasticityTensor(Real E, Real nu) { setIsotropic(E, nu); }
 
-    // Allow converting constructor to and from major symmetric tensors.
+    // Allow converting constructor to and from major symmetric tensors and
+    // between differing floating point number types.
     // Converting to a major symmetric tensor verifies that the input is indeed
     // major symmetric.
-    template<bool _MajorSymmetry2>
-    ElasticityTensor(const ElasticityTensor<Real, _Dim, _MajorSymmetry2> &b) {
-        if ( _MajorSymmetry == _MajorSymmetry2) m_d = b.m_d;
+    template<typename Real2, bool _MajorSymmetry2>
+    ElasticityTensor(const ElasticityTensor<Real2, _Dim, _MajorSymmetry2> &b) {
+        if ( _MajorSymmetry == _MajorSymmetry2) m_d = b.m_d.template cast<Real>();
         if (!_MajorSymmetry && _MajorSymmetry2) {
-            m_d = b.m_d.template selfadjointView<Eigen::Upper>();
+            m_d = b.m_d.template cast<Real>().template selfadjointView<Eigen::Upper>();
         }
         if ( _MajorSymmetry && !_MajorSymmetry2) {
             if (!b.hasMajorSymmetry())
                 throw std::runtime_error("Attempting to copy construct major-symmetric tensor from non-major symmetric tensor");
-            m_d = b.m_d.template selfadjointView<Eigen::Upper>();
+            m_d = b.m_d.template cast<Real>().template selfadjointView<Eigen::Upper>();
         }
     }
 
@@ -456,9 +457,14 @@ public:
     }
 
     template<typename Real2, size_t N, class _Storage, class _ConstRef>
-    SymmetricMatrix<N, FlattenedRank2Tensor>
-    doubleContract(const ConstSymmetricMatrixBase<Real2, N, _Storage, _ConstRef> &b) const {
+    SMatrix doubleContract(const ConstSymmetricMatrixBase<Real2, N, _Storage, _ConstRef> &b) const {
         return SymmetricMatrix<N, FlattenedRank2Tensor>(applyD(shearDoubled(b.flattened())));
+    }
+
+    // Double contract with u⨂ u
+    template<class Derived>
+    SMatrix doubleContractRank1(const Eigen::MatrixBase<Derived> &u) const {
+        return doubleContract(SMatrix(u * u.transpose()));
     }
 
     // The following operation that we call "double double contract" maintains
